@@ -208,10 +208,11 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
             }
         }
 
-        // The bundled Emise face (Fonts\Emise.ttf beside the executable) is
-        // loaded as a private font so the default renders without a system
-        // install. A user-chosen Font name still wins: the private
-        // collection is only consulted when it carries the requested face.
+        // The bundled faces (Fonts\Emise.ttf and Fonts\Love.ttf beside
+        // the executable) are loaded as private fonts so they render
+        // without a system install. A user-chosen Font name still wins:
+        // the private collection is only consulted when it carries the
+        // requested face.
         private static readonly PrivateFontCollection BundledFonts = new();
         private static bool _bundledFontsTried = false;
 
@@ -221,10 +222,13 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
             _bundledFontsTried = true;
             try
             {
-                var path = Path.Combine(AppContext.BaseDirectory, "Fonts", "Emise.ttf");
-                if (File.Exists(path))
+                foreach (var file in new[] { "Emise.ttf", "Love.ttf" })
                 {
-                    BundledFonts.AddFontFile(path);
+                    var path = Path.Combine(AppContext.BaseDirectory, "Fonts", file);
+                    if (File.Exists(path))
+                    {
+                        BundledFonts.AddFontFile(path);
+                    }
                 }
             }
             catch (Exception)

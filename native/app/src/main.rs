@@ -35,10 +35,25 @@ const ARM_RGB: [(u8, u8, u8); 3] = [(0, 168, 176), (196, 64, 168), (36, 150, 72)
 /// `Font::load_font` registers the file with FLTK for this process only.
 static EMISE_TTF: &[u8] = include_bytes!("../assets/Emise.ttf");
 
+/// Love — the bundled brush face (love.ttf, Phext, Inc.): the
+/// handwriting programme's display hand, with GPOS kerning and
+/// whole-word GSUB ligatures. Ships inside the binary exactly as
+/// Emise does, so the face needs no system install; font=Love
+/// selects it.
+static LOVE_TTF: &[u8] = include_bytes!("../assets/Love.ttf");
+
 fn bundled_emise() -> Option<String> {
+    stage_bundled("Emise.ttf", EMISE_TTF)
+}
+
+fn bundled_love() -> Option<String> {
+    stage_bundled("Love.ttf", LOVE_TTF)
+}
+
+fn stage_bundled(file_name: &str, bytes: &[u8]) -> Option<String> {
     // load_font needs a real path: stage the embedded bytes beside the
     // prefs file, refreshed when the bundled size changes.
-    let path = prefs_path().with_file_name("Emise.ttf");
+    let path = prefs_path().with_file_name(file_name);
     // The prefs directory may not exist yet on a first run — create it,
     // exactly as Prefs::store does for the settings file itself, or the
     // staging write fails and the default silently falls back to Courier.
@@ -48,9 +63,9 @@ fn bundled_emise() -> Option<String> {
         }
     }
     let stale = std::fs::metadata(&path)
-        .map(|m| m.len() as usize != EMISE_TTF.len())
+        .map(|m| m.len() as usize != bytes.len())
         .unwrap_or(true);
-    if stale && std::fs::write(&path, EMISE_TTF).is_err() {
+    if stale && std::fs::write(&path, bytes).is_err() {
         return None;
     }
     Font::load_font(&path).ok()
@@ -65,6 +80,12 @@ fn bundled_emise() -> Option<String> {
 fn text_font(want: &str) -> Font {
     if want.eq_ignore_ascii_case("Emise") {
         if let Some(family) = bundled_emise() {
+            Font::set_font(Font::Courier, &family);
+        }
+        return Font::Courier;
+    }
+    if want.eq_ignore_ascii_case("Love") {
+        if let Some(family) = bundled_love() {
             Font::set_font(Font::Courier, &family);
         }
         return Font::Courier;
