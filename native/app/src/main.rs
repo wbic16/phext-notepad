@@ -42,12 +42,24 @@ static EMISE_TTF: &[u8] = include_bytes!("../assets/Emise.ttf");
 /// selects it.
 static LOVE_TTF: &[u8] = include_bytes!("../assets/Love.ttf");
 
+/// Penny — the bundled hand face (Penny V7S, Phext, Inc.): the
+/// handwriting programme's current hand (v7.100 spacing pass).
+/// Ships inside the binary exactly as Emise and Love do, so the
+/// face needs no system install; font=Penny selects it. Penny is
+/// proportional — it joins purely as a selectable face; the
+/// default stays the fixed-advance Emise.
+static PENNY_TTF: &[u8] = include_bytes!("../assets/Penny-v7s.ttf");
+
 fn bundled_emise() -> Option<String> {
     stage_bundled("Emise.ttf", EMISE_TTF)
 }
 
 fn bundled_love() -> Option<String> {
     stage_bundled("Love.ttf", LOVE_TTF)
+}
+
+fn bundled_penny() -> Option<String> {
+    stage_bundled("Penny-v7s.ttf", PENNY_TTF)
 }
 
 fn stage_bundled(file_name: &str, bytes: &[u8]) -> Option<String> {
@@ -86,6 +98,12 @@ fn text_font(want: &str) -> Font {
     }
     if want.eq_ignore_ascii_case("Love") {
         if let Some(family) = bundled_love() {
+            Font::set_font(Font::Courier, &family);
+        }
+        return Font::Courier;
+    }
+    if want.eq_ignore_ascii_case("Penny") {
+        if let Some(family) = bundled_penny() {
             Font::set_font(Font::Courier, &family);
         }
         return Font::Courier;

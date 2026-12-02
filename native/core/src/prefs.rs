@@ -47,8 +47,9 @@ pub struct Prefs {
     pub splitter: u32,
     pub zoom: ZoomLevel,
     pub theme: Theme,
-    /// Editor text face by name. "Emise" (the default) and "Love" are
-    /// bundled with the app; any other name is resolved by FLTK at startup.
+    /// Editor text face by name. "Emise" (the default), "Love", and
+    /// "Penny" are bundled with the app; any other name is resolved by
+    /// FLTK at startup.
     pub font: String,
     pub word_wrap: bool,
     pub last_path: Option<String>,

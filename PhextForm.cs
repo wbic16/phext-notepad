@@ -208,9 +208,10 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
             }
         }
 
-        // The bundled faces (Fonts\Emise.ttf and Fonts\Love.ttf beside
-        // the executable) are loaded as private fonts so they render
-        // without a system install. A user-chosen Font name still wins:
+        // The bundled faces (Fonts\Emise.ttf, Fonts\Love.ttf, and
+        // Fonts\Penny-v7s.ttf beside the executable) are loaded as
+        // private fonts so they render without a system install. A
+        // user-chosen Font name still wins:
         // the private collection is only consulted when it carries the
         // requested face.
         private static readonly PrivateFontCollection BundledFonts = new();
@@ -222,7 +223,7 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
             _bundledFontsTried = true;
             try
             {
-                foreach (var file in new[] { "Emise.ttf", "Love.ttf" })
+                foreach (var file in new[] { "Emise.ttf", "Love.ttf", "Penny-v7s.ttf" })
                 {
                     var path = Path.Combine(AppContext.BaseDirectory, "Fonts", file);
                     if (File.Exists(path))
