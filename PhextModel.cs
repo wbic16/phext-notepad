@@ -1,11 +1,14 @@
 ﻿using System.Text;
+using Coordinate = Phext.Coordinate;
+using PhextConstants = Phext.PhextConstants;
+using PhextEngine = Phext.PhextEngine;
 
 namespace PhextNotepad
 {
     public class InsertResult
     {
         public bool PushToSQ { get; set; } = false;
-        public Coordinates Coord { get; set; } = new();
+        public Coordinate Coord { get; set; } = new();
         public string Scroll { get; set; } = string.Empty;
     }
     public class PhextModel
@@ -15,8 +18,8 @@ namespace PhextNotepad
             Coords.Reset();
         }
         public PhextText Phext = new();
-        public Dictionary<Coordinates, string> PendingScrolls = new();
-        public Coordinates Coords
+        public Dictionary<Coordinate, string> PendingScrolls = new();
+        public Coordinate Coords
         {
             get
             {
@@ -60,17 +63,9 @@ namespace PhextNotepad
             }
         }
 
+        // The phext break characters themselves are libphext-cs
+        // PhextConstants; only the word break is editor vocabulary.
         public const char WORD_BREAK = '\x20';
-        public const char LINE_BREAK = '\n';
-        public const char SCROLL_BREAK = '\x17';
-        public const char SECTION_BREAK = '\x18';
-        public const char CHAPTER_BREAK = '\x19';
-        public const char BOOK_BREAK = '\x1A';
-        public const char VOLUME_BREAK = '\x1C';
-        public const char COLLECTION_BREAK = '\x1D';
-        public const char SERIES_BREAK = '\x1E';
-        public const char SHELF_BREAK = '\x1F';
-        public const char LIBRARY_BREAK = '\x01';
 
         public string getHierarchicalChecksum()
         {
@@ -79,308 +74,145 @@ namespace PhextNotepad
 
         public void Load(string data, bool showCoordinates, TreeView? treeView = null, bool resetPhext = true)
         {
-            // Index the string directly: ToCharArray() copied the whole
-            // document (2 bytes per char) for no benefit.
-            var charStream = data;
+            // The phext itself is parsed by libphext-cs. Explode yields
+            // exactly the scrolls that exist - a scroll exists iff it
+            // holds at least one byte - which is the same set the old
+            // hand-rolled char walk stored. What remains in this method
+            // is the editor's own work: building the TreeView tree and
+            // the PhextText node tree over that map, in coordinate order.
             if (resetPhext)
             {
                 Phext = new();
             }
             PendingScrolls.Clear();
-            Coordinates local = new(true);
-            var stage = new StringBuilder();
-            var sectionNode = Phext.GetSectionTreeRoot(local);
-            var chapterNode = Phext.GetChapterTreeRoot(local);
-            var bookNode = Phext.GetBookTreeRoot(local);
-            var volumeNode = Phext.GetVolumeTreeRoot(local);
-            var collectionNode = Phext.GetCollectionTreeRoot(local);
-            var seriesNode = Phext.GetSeriesTreeRoot(local);
-            var shelfNode = Phext.GetShelfTreeRoot(local);
-            var libraryNode = Phext.GetLibraryTreeRoot(local);
-            for (int i = 0; i < charStream.Length; ++i)
+
+            var map = PhextEngine.Explode(data);
+
+            TreeNode? libraryNode = null;
+            TreeNode? shelfNode = null;
+            TreeNode? seriesNode = null;
+            TreeNode? collectionNode = null;
+            TreeNode? volumeNode = null;
+            TreeNode? bookNode = null;
+            TreeNode? chapterNode = null;
+            TreeNode? sectionNode = null;
+            string libraryKey = "";
+            string shelfKey = "";
+            string seriesKey = "";
+            string collectionKey = "";
+            string volumeKey = "";
+            string bookKey = "";
+            string chapterKey = "";
+            string sectionKey = "";
+
+            foreach (var (coord, scroll) in map.OrderBy(kv => kv.Key))
             {
-                var next = charStream[i];
-                int dimensions_broken = 0;
-                switch (next)
+                var key = coord.LibraryRoot().NodeName();
+                if (key != libraryKey)
                 {
-                    case LIBRARY_BREAK:
-                        dimensions_broken = 9;
-                        break;
-                    case SHELF_BREAK:
-                        dimensions_broken = 8;
-                        break;
-                    case SERIES_BREAK:
-                        dimensions_broken = 7;
-                        break;
-                    case COLLECTION_BREAK:
-                        dimensions_broken = 6;
-                        break;
-                    case VOLUME_BREAK:
-                        dimensions_broken = 5;
-                        break;
-                    case BOOK_BREAK:
-                        dimensions_broken = 4;
-                        break;
-                    case CHAPTER_BREAK:
-                        dimensions_broken = 3;
-                        break;
-                    case SECTION_BREAK:
-                        dimensions_broken = 2;
-                        break;
-                    case SCROLL_BREAK:
-                        dimensions_broken = 1;
-                        break;
-                    default:
-                        stage.Append(next);
-                        break;
+                    libraryKey = key;
+                    shelfKey = ""; seriesKey = ""; collectionKey = "";
+                    volumeKey = ""; bookKey = ""; chapterKey = ""; sectionKey = "";
+                    libraryNode = Phext.GetLibraryTreeRoot(coord);
+                    treeView?.Nodes.Add(libraryNode);
+                    Phext.Coords = new Coordinate(coord);
+                    Phext.SetLibraryNode(libraryNode, coord);
                 }
-
-                if (dimensions_broken == 0)
+                key = coord.ShelfRoot().NodeName();
+                if (key != shelfKey)
                 {
-                    continue;
+                    shelfKey = key;
+                    seriesKey = ""; collectionKey = "";
+                    volumeKey = ""; bookKey = ""; chapterKey = ""; sectionKey = "";
+                    shelfNode = Phext.GetShelfTreeRoot(coord);
+                    libraryNode?.Nodes.Add(shelfNode);
+                    Phext.Coords = new Coordinate(coord);
+                    Phext.SetShelfNode(shelfNode, coord);
                 }
-
-                if (dimensions_broken >= 1)
+                key = coord.SeriesRoot().NodeName();
+                if (key != seriesKey)
                 {
-                    if (stage.Length > 0)
-                    {
-                        var result = insertScroll(stage, local, sectionNode, showCoordinates);
-                        if (result != null && result.PushToSQ)
-                        {
-                            PendingScrolls[result.Coord] = result.Scroll;
-                        }
-                        stage.Clear();
-                    }
-                    if (next == SCROLL_BREAK)
-                    {
-                        local.ScrollBreak();
-                    }
+                    seriesKey = key;
+                    collectionKey = "";
+                    volumeKey = ""; bookKey = ""; chapterKey = ""; sectionKey = "";
+                    seriesNode = Phext.GetSeriesTreeRoot(coord);
+                    shelfNode?.Nodes.Add(seriesNode);
+                    Phext.Coords = new Coordinate(coord);
+                    Phext.SetSeriesNode(seriesNode, coord);
                 }
-
-                if (dimensions_broken >= 2)
+                key = coord.CollectionRoot().NodeName();
+                if (key != collectionKey)
                 {
-                    if (sectionNode.Nodes.Count > 0)
-                    {
-                        chapterNode.Nodes.Add(sectionNode);
-                        Phext.SetSectionNode(sectionNode, local.GetSectionRoot());
-                    }
-                    if (next == SECTION_BREAK)
-                    {
-                        local.SectionBreak();
-                    }
-                    sectionNode = Phext.GetSectionTreeRoot(local);
+                    collectionKey = key;
+                    volumeKey = ""; bookKey = ""; chapterKey = ""; sectionKey = "";
+                    collectionNode = Phext.GetCollectionTreeRoot(coord);
+                    seriesNode?.Nodes.Add(collectionNode);
+                    Phext.Coords = new Coordinate(coord);
+                    Phext.SetCollectionNode(collectionNode, coord);
                 }
-
-                if (dimensions_broken >= 3)
+                key = coord.VolumeRoot().NodeName();
+                if (key != volumeKey)
                 {
-                    if (chapterNode.Nodes.Count > 0)
-                    {
-                        bookNode.Nodes.Add(chapterNode);
-                        Phext.SetChapterNode(chapterNode, local.GetChapterRoot());
-                    }
-                    if (next == CHAPTER_BREAK)
-                    {
-                        local.ChapterBreak();
-                    }
-                    sectionNode = Phext.GetSectionTreeRoot(local);
-                    chapterNode = Phext.GetChapterTreeRoot(local);
+                    volumeKey = key;
+                    bookKey = ""; chapterKey = ""; sectionKey = "";
+                    volumeNode = Phext.GetVolumeTreeRoot(coord);
+                    collectionNode?.Nodes.Add(volumeNode);
+                    Phext.Coords = new Coordinate(coord);
+                    Phext.SetVolumeNode(volumeNode, coord);
                 }
-
-                if (dimensions_broken >= 4)
+                key = coord.BookRoot().NodeName();
+                if (key != bookKey)
                 {
-                    if (bookNode.Nodes.Count > 0)
-                    {
-                        volumeNode.Nodes.Add(bookNode);
-                        Phext.SetBookNode(bookNode, local.GetBookRoot());
-                    }
-                    if (next == BOOK_BREAK)
-                    {
-                        local.BookBreak();
-                    }
-                    sectionNode = Phext.GetSectionTreeRoot(local);
-                    chapterNode = Phext.GetChapterTreeRoot(local);
-                    bookNode = Phext.GetBookTreeRoot(local);
+                    bookKey = key;
+                    chapterKey = ""; sectionKey = "";
+                    bookNode = Phext.GetBookTreeRoot(coord);
+                    volumeNode?.Nodes.Add(bookNode);
+                    Phext.Coords = new Coordinate(coord);
+                    Phext.SetBookNode(bookNode, coord);
                 }
-
-                if (dimensions_broken >= 5)
+                key = coord.ChapterRoot().NodeName();
+                if (key != chapterKey)
                 {
-                    if (volumeNode.Nodes.Count > 0)
-                    {
-                        collectionNode.Nodes.Add(volumeNode);
-                        Phext.SetVolumeNode(volumeNode, local.GetVolumeRoot());
-                    }
-                    if (next == VOLUME_BREAK)
-                    {
-                        local.VolumeBreak();
-                    }
-                    sectionNode = Phext.GetSectionTreeRoot(local);
-                    chapterNode = Phext.GetChapterTreeRoot(local);
-                    bookNode = Phext.GetBookTreeRoot(local);
-                    volumeNode = Phext.GetVolumeTreeRoot(local);
+                    chapterKey = key;
+                    sectionKey = "";
+                    chapterNode = Phext.GetChapterTreeRoot(coord);
+                    bookNode?.Nodes.Add(chapterNode);
+                    Phext.Coords = new Coordinate(coord);
+                    Phext.SetChapterNode(chapterNode, coord);
                 }
-
-                if (dimensions_broken >= 6)
+                key = coord.SectionRoot().NodeName();
+                if (key != sectionKey)
                 {
-                    if (collectionNode.Nodes.Count > 0)
-                    {
-                        seriesNode.Nodes.Add(collectionNode);
-                        Phext.SetCollectionNode(collectionNode, local.GetCollectionRoot());
-                    }
-                    if (next == COLLECTION_BREAK)
-                    {
-                        local.CollectionBreak();
-                    }
-                    sectionNode = Phext.GetSectionTreeRoot(local);
-                    chapterNode = Phext.GetChapterTreeRoot(local);
-                    bookNode = Phext.GetBookTreeRoot(local);
-                    volumeNode = Phext.GetVolumeTreeRoot(local);
-                    collectionNode = Phext.GetCollectionTreeRoot(local);
+                    sectionKey = key;
+                    sectionNode = Phext.GetSectionTreeRoot(coord);
+                    chapterNode?.Nodes.Add(sectionNode);
+                    Phext.Coords = new Coordinate(coord);
+                    Phext.SetSectionNode(sectionNode, coord);
                 }
-
-                if (dimensions_broken >= 7)
-                {
-                    if (seriesNode.Nodes.Count > 0)
-                    {
-                        shelfNode.Nodes.Add(seriesNode);
-                        Phext.SetSeriesNode(seriesNode, local.GetSeriesRoot());
-                    }
-                    if (next == SERIES_BREAK)
-                    {
-                        local.SeriesBreak();
-                    }
-                    sectionNode = Phext.GetSectionTreeRoot(local);
-                    chapterNode = Phext.GetChapterTreeRoot(local);
-                    bookNode = Phext.GetBookTreeRoot(local);
-                    volumeNode = Phext.GetVolumeTreeRoot(local);
-                    collectionNode = Phext.GetCollectionTreeRoot(local);
-                    seriesNode = Phext.GetSeriesTreeRoot(local);
-                }
-
-                if (dimensions_broken >= 8)
-                {
-                    if (shelfNode.Nodes.Count > 0)
-                    {
-                        libraryNode.Nodes.Add(shelfNode);
-                        Phext.SetShelfNode(shelfNode, local.GetShelfRoot());
-                    }
-                    if (next == SHELF_BREAK)
-                    {
-                        local.ShelfBreak();
-                    }
-                    sectionNode = Phext.GetSectionTreeRoot(local);
-                    chapterNode = Phext.GetChapterTreeRoot(local);
-                    bookNode = Phext.GetBookTreeRoot(local);
-                    volumeNode = Phext.GetVolumeTreeRoot(local);
-                    collectionNode = Phext.GetCollectionTreeRoot(local);
-                    seriesNode = Phext.GetSeriesTreeRoot(local);
-                    shelfNode = Phext.GetShelfTreeRoot(local);
-                }
-
-                if (dimensions_broken >= 9)
-                {
-                    if (libraryNode.Nodes.Count > 0)
-                    {
-                        treeView?.Nodes.Add(libraryNode);
-                        Phext.SetLibraryNode(libraryNode, local.GetLibraryRoot());
-                    }
-                    if (next == LIBRARY_BREAK)
-                    {
-                        local.LibraryBreak();
-                    }
-                    sectionNode = Phext.GetSectionTreeRoot(local);
-                    chapterNode = Phext.GetChapterTreeRoot(local);
-                    bookNode = Phext.GetBookTreeRoot(local);
-                    volumeNode = Phext.GetVolumeTreeRoot(local);
-                    collectionNode = Phext.GetCollectionTreeRoot(local);
-                    seriesNode = Phext.GetSeriesTreeRoot(local);
-                    shelfNode = Phext.GetShelfTreeRoot(local);
-                    libraryNode = Phext.GetLibraryTreeRoot(local);
-                }
-            }
-
-            if (stage.Length > 0)
-            {
-                var result = insertScroll(stage, local, sectionNode, showCoordinates);
-                if (result != null && result.PushToSQ)
-                {
-                    PendingScrolls[result.Coord] = result.Scroll;
-                }
-                stage.Clear();
-            }
-            if (sectionNode.Nodes.Count > 0)
-            {
-                chapterNode.Nodes.Add(sectionNode);
-                Phext.SetSectionNode(sectionNode, local);
-            }
-            if (chapterNode.Nodes.Count > 0)
-            {
-                bookNode.Nodes.Add(chapterNode);
-                Phext.SetChapterNode(chapterNode, local);
-            }
-            if (bookNode.Nodes.Count > 0)
-            {
-                volumeNode.Nodes.Add(bookNode);
-                Phext.SetBookNode(bookNode, local);
-            }
-            if (volumeNode.Nodes.Count > 0)
-            {
-                collectionNode.Nodes.Add(volumeNode);
-                Phext.SetVolumeNode(volumeNode, local);
-            }
-            if (collectionNode.Nodes.Count > 0)
-            {
-                seriesNode.Nodes.Add(collectionNode);
-                Phext.SetCollectionNode(collectionNode, local);
-            }
-            if (seriesNode.Nodes.Count > 0)
-            {
-                shelfNode.Nodes.Add(seriesNode);
-                Phext.SetSeriesNode(seriesNode, local);
-            }
-            if (shelfNode.Nodes.Count > 0)
-            {
-                libraryNode.Nodes.Add(shelfNode);
-                Phext.SetShelfNode(shelfNode, local);
-            }
-            if (libraryNode.Nodes.Count > 0)
-            {
-                treeView?.Nodes.Add(libraryNode);
-                Phext.SetLibraryNode(libraryNode, local);
+                insertScroll(coord, scroll, sectionNode, showCoordinates);
             }
             Coords.Reset();
         }
 
-
-        private InsertResult? insertScroll(StringBuilder stage, Coordinates local, TreeNode? node, bool showCoordinates)
+        private void insertScroll(Coordinate coord, string scroll, TreeNode? sectionNode, bool showCoordinates)
         {
-            var scroll = stage.ToString();
             if (scroll == "---sq:Scroll-Missing---")
             {
                 // hack to patch missing scrolls back to SQ
-                Phext.Coords = local;
+                Phext.Coords = new Coordinate(coord);
                 var prior = Phext.getScroll();
-                InsertResult result = new()
-                {
-                    PushToSQ = true,
-                    Coord = new(local),
-                    Scroll = prior
-                };
-                return result;
+                PendingScrolls[new Coordinate(coord)] = prior;
+                return;
             }
 
-            if (scroll.Length > 0)
-            {
-                var key = local.ToString();
-                var line = GetScrollSummary(local, scroll);
-                var scrollNode = node?.Nodes.Add(key, (showCoordinates ? $"{key}! {line}" : line));
-                Phext.Coords = local;
-                Phext.setScroll(scroll, scrollNode);
-            }
-
-            return null;
+            var key = coord.ToString();
+            var line = GetScrollSummary(coord, scroll);
+            var scrollNode = sectionNode?.Nodes.Add(key, (showCoordinates ? $"{key}! {line}" : line));
+            Phext.Coords = new Coordinate(coord);
+            Phext.setScroll(scroll, scrollNode);
         }
 
-        public static string GetScrollSummary(Coordinates coords, string scroll)
+        public static string GetScrollSummary(Coordinate coords, string scroll)
         {
             var firstLine = scroll.TrimStart().Split("\n")[0];
             var line = firstLine.Length > 40 ? firstLine[..40] : firstLine;
@@ -388,174 +220,46 @@ namespace PhextNotepad
             {
                 return line;
             }
-            return coords.GetNodeSummary();
+            return $"Scroll #{coords.Scroll}";
         }
 
         public string Serialize()
         {
-            StringBuilder collector = new();
-            Coordinates local = new(true);
-            foreach (var library_index in Phext.Root.Library.Keys)
+            // The tree is flattened back into a coordinate map and
+            // libphext-cs implodes it: the library owns the break
+            // arithmetic the old Serialize_* walkers hand-rolled.
+            var map = new Dictionary<Coordinate, string>();
+            foreach (var (coord, scrollText) in EnumerateScrolls())
             {
-                while (local.Library < library_index)
+                if (scrollText.Length > 0)
                 {
-                    collector.Append(LIBRARY_BREAK);
-                    ++local.Library;
-                    local.Shelf = 1;
-                    local.Series = 1;
-                    local.Collection = 1;
-                    local.Volume = 1;
-                    local.Book = 1;
-                    local.Chapter = 1;
-                    local.Section = 1;
-                    local.Scroll = 1;
+                    map[coord] = scrollText;
                 }
-                Serialize_Library(collector, Phext.Root.Library[library_index], local);
             }
-            return collector.ToString();
-        }
-        private void Serialize_Library(StringBuilder collector, LibraryNode library, Coordinates local)
-        {
-            foreach (var shelf_index in library.Shelf.Keys)
-            {
-                while (local.Shelf < shelf_index)
-                {
-                    collector.Append(SHELF_BREAK);
-                    ++local.Shelf;
-                    local.Series = 1;
-                    local.Collection = 1;
-                    local.Volume = 1;
-                    local.Book = 1;
-                    local.Chapter = 1;
-                    local.Section = 1;
-                    local.Scroll = 1;
-                }
-                Serialize_Shelf(collector, library.Shelf[shelf_index], local);
-            }
+            return PhextEngine.Implode(map);
         }
 
-        private void Serialize_Shelf(StringBuilder collector, ShelfNode shelf, Coordinates local)
+        private IEnumerable<(Coordinate Coord, string Text)> EnumerateScrolls()
         {
-            foreach (var series_index in shelf.Series.Keys)
+            foreach (var (libraryIndex, library) in Phext.Root.Library)
+            foreach (var (shelfIndex, shelf) in library.Shelf)
+            foreach (var (seriesIndex, series) in shelf.Series)
+            foreach (var (collectionIndex, collection) in series.Collection)
+            foreach (var (volumeIndex, volume) in collection.Volume)
+            foreach (var (bookIndex, book) in volume.Book)
+            foreach (var (chapterIndex, chapter) in book.Chapter)
+            foreach (var (sectionIndex, section) in chapter.Section)
+            foreach (var (scrollIndex, scroll) in section.Scroll)
             {
-                while (local.Series < series_index)
-                {
-                    collector.Append(SERIES_BREAK);
-                    ++local.Series;
-                    local.Collection = 1;
-                    local.Volume = 1;
-                    local.Book = 1;
-                    local.Chapter = 1;
-                    local.Section = 1;
-                    local.Scroll = 1;
-                }
-                Serialize_Series(collector, shelf.Series[series_index], local);
+                yield return (new Coordinate(libraryIndex, shelfIndex, seriesIndex,
+                    collectionIndex, volumeIndex, bookIndex,
+                    chapterIndex, sectionIndex, scrollIndex), scroll.Text);
             }
-        }
-        private void Serialize_Series(StringBuilder collector, SeriesNode series, Coordinates local)
-        {
-            foreach (var collection_index in series.Collection.Keys)
-            {
-                while (local.Collection < collection_index)
-                {
-                    collector.Append(COLLECTION_BREAK);
-                    ++local.Collection;
-                    local.Volume = 1;
-                    local.Book = 1;
-                    local.Chapter = 1;
-                    local.Section = 1;
-                    local.Scroll = 1;
-                }
-                Serialize_Collection(collector, series.Collection[collection_index], local);
-            }
-        }
-
-        private void Serialize_Collection(StringBuilder collector, CollectionNode collection, Coordinates local)
-        {
-            foreach (var volume_index in collection.Volume.Keys)
-            {
-                while (local.Volume < volume_index)
-                {
-                    collector.Append(VOLUME_BREAK);
-                    ++local.Volume;
-                    local.Book = 1;
-                    local.Chapter = 1;
-                    local.Section = 1;
-                    local.Scroll = 1;
-                }
-                Serialize_Volume(collector, collection.Volume[volume_index], local);
-            }
-        }
-
-        private void Serialize_Volume(StringBuilder collector, VolumeNode volume, Coordinates local)
-        {
-            foreach (var book_index in volume.Book.Keys)
-            {
-                while (local.Book < book_index)
-                {
-                    collector.Append(BOOK_BREAK);
-                    ++local.Book;
-                    local.Chapter = 1;
-                    local.Section = 1;
-                    local.Scroll = 1;
-                }
-                Serialize_Book(collector, volume.Book[book_index], local);
-            }
-        }
-
-        private void Serialize_Book(StringBuilder collector, BookNode book, Coordinates local)
-        {
-            foreach (var chapter_index in book.Chapter.Keys)
-            {
-                while (local.Chapter < chapter_index)
-                {
-                    collector.Append(CHAPTER_BREAK);
-                    ++local.Chapter;
-                    local.Section = 1;
-                    local.Scroll = 1;
-                }
-                Serialize_Chapter(collector, book.Chapter[chapter_index], local);
-            }
-        }
-
-        private void Serialize_Chapter(StringBuilder collector, ChapterNode chapter, Coordinates local)
-        {
-            foreach (var section_index in chapter.Section.Keys)
-            {
-                while (local.Section < section_index)
-                {
-                    collector.Append(SECTION_BREAK);
-                    ++local.Section;
-                    local.Scroll = 1;
-                }
-                Serialize_Section(collector, chapter.Section[section_index], local);
-            }
-        }
-
-        private void Serialize_Section(StringBuilder collector, SectionNode section, Coordinates local)
-        {
-            foreach (var scroll_index in section.Scroll.Keys)
-            {
-                while (local.Scroll < scroll_index)
-                {
-                    collector.Append(SCROLL_BREAK);
-                    ++local.Scroll;
-                }
-                Serialize_Scroll(collector, section.Scroll[scroll_index]);
-            }
-        }
-
-        private void Serialize_Scroll(StringBuilder collector, ScrollNode scroll)
-        {
-            collector.Append(scroll.Text);
         }
 
         public static bool IsBreakCharacter(char ch)
         {
-            return ch == WORD_BREAK || ch == LINE_BREAK ||
-                   ch == SCROLL_BREAK || ch == SECTION_BREAK || ch == CHAPTER_BREAK ||
-                   ch == BOOK_BREAK || ch == VOLUME_BREAK || ch == COLLECTION_BREAK ||
-                   ch == SERIES_BREAK || ch == SHELF_BREAK || ch == LIBRARY_BREAK;
+            return ch == WORD_BREAK || PhextConstants.IsPhextBreak(ch);
         }
 
         public static bool IsTextCharacter(char ch)
@@ -563,7 +267,7 @@ namespace PhextNotepad
             return ch >= WORD_BREAK;
         }
 
-        public TreeNode? Find(Coordinates coordinates)
+        public TreeNode? Find(Coordinate coordinates)
         {
             return Phext.Find(coordinates);
         }

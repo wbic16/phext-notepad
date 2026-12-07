@@ -1,7 +1,7 @@
 ﻿using System.IO.Hashing;
 using System.Text;
-using static PhextNotepad.Coordinates;
-using static System.Collections.Specialized.BitVector32;
+using Coordinate = Phext.Coordinate;
+using PhextConstants = Phext.PhextConstants;
 
 namespace PhextNotepad
 {
@@ -17,108 +17,114 @@ namespace PhextNotepad
         public SortedDictionary<T, S> Children { get; set; }
         public char Delimiter { get; }
     };
-    public class SectionNode : IPhextNode<ScrollIndex, ScrollNode>
+    public class SectionNode : IPhextNode<int, ScrollNode>
     {
         public TreeNode Node { get; set; } = new();
-        public SortedDictionary<ScrollIndex, ScrollNode> Scroll { get; set; } = new();
-        public SortedDictionary<ScrollIndex, ScrollNode> Children
+        public SortedDictionary<int, ScrollNode> Scroll { get; set; } = new();
+        public SortedDictionary<int, ScrollNode> Children
         {
             get { return Scroll; }
             set { Scroll = value; }
         }
-        public char Delimiter { get { return PhextModel.SECTION_BREAK; } }
+        public char Delimiter { get { return PhextConstants.SECTION_BREAK; } }
     };
-    public class ChapterNode : IPhextNode<SectionIndex, SectionNode>
+    public class ChapterNode : IPhextNode<int, SectionNode>
     {
         public TreeNode Node { get; set; } = new();
-        public SortedDictionary<SectionIndex, SectionNode> Section { get; set; } = new();
-        public SortedDictionary<SectionIndex, SectionNode> Children
+        public SortedDictionary<int, SectionNode> Section { get; set; } = new();
+        public SortedDictionary<int, SectionNode> Children
         {
             get { return Section; }
             set { Section = value; }
         }
-        public char Delimiter { get { return PhextModel.CHAPTER_BREAK; } }
+        public char Delimiter { get { return PhextConstants.CHAPTER_BREAK; } }
     };
-    public class BookNode : IPhextNode<ChapterIndex, ChapterNode>
+    public class BookNode : IPhextNode<int, ChapterNode>
     {
         public TreeNode Node { get; set; } = new();
-        public SortedDictionary<ChapterIndex, ChapterNode> Chapter { get; set; } = new();
-        public SortedDictionary<ChapterIndex, ChapterNode> Children
+        public SortedDictionary<int, ChapterNode> Chapter { get; set; } = new();
+        public SortedDictionary<int, ChapterNode> Children
         {
             get { return Chapter; }
             set { Chapter = value; }
         }
-        public char Delimiter { get { return PhextModel.BOOK_BREAK; } }
+        public char Delimiter { get { return PhextConstants.BOOK_BREAK; } }
     };
 
-    public class VolumeNode : IPhextNode<BookIndex, BookNode>
+    public class VolumeNode : IPhextNode<int, BookNode>
     {
         public TreeNode Node { get; set; } = new();
-        public SortedDictionary<BookIndex, BookNode> Book { get; set; } = new();
-        public SortedDictionary<BookIndex, BookNode> Children
+        public SortedDictionary<int, BookNode> Book { get; set; } = new();
+        public SortedDictionary<int, BookNode> Children
         {
             get { return Book; }
             set { Book = value; }
         }
-        public char Delimiter { get { return PhextModel.VOLUME_BREAK; } }
+        public char Delimiter { get { return PhextConstants.VOLUME_BREAK; } }
     };
 
-    public class CollectionNode : IPhextNode<VolumeIndex, VolumeNode>
+    public class CollectionNode : IPhextNode<int, VolumeNode>
     {
         public TreeNode Node { get; set; } = new();
-        public SortedDictionary<VolumeIndex, VolumeNode> Volume { get; set; } = new();
-        public SortedDictionary<VolumeIndex, VolumeNode> Children
+        public SortedDictionary<int, VolumeNode> Volume { get; set; } = new();
+        public SortedDictionary<int, VolumeNode> Children
         {
             get { return Volume; }
             set { Volume = value; }
         }
-        public char Delimiter { get { return PhextModel.COLLECTION_BREAK; } }
+        public char Delimiter { get { return PhextConstants.COLLECTION_BREAK; } }
     };
 
-    public class SeriesNode : IPhextNode<CollectionIndex, CollectionNode>
+    public class SeriesNode : IPhextNode<int, CollectionNode>
     {
         public TreeNode Node { get; set; } = new();
-        public SortedDictionary<CollectionIndex, CollectionNode> Collection { get; set; } = new();
-        public SortedDictionary<CollectionIndex, CollectionNode> Children
+        public SortedDictionary<int, CollectionNode> Collection { get; set; } = new();
+        public SortedDictionary<int, CollectionNode> Children
         {
             get { return Collection; }
             set { Collection = value; }
         }
-        public char Delimiter { get { return PhextModel.SERIES_BREAK; } }
+        public char Delimiter { get { return PhextConstants.SERIES_BREAK; } }
     };
 
-    public class ShelfNode : IPhextNode<SeriesIndex, SeriesNode>
+    public class ShelfNode : IPhextNode<int, SeriesNode>
     {
         public TreeNode Node { get; set; } = new();
-        public SortedDictionary<SeriesIndex, SeriesNode> Series { get; set; } = new();
-        public SortedDictionary<SeriesIndex, SeriesNode> Children
+        public SortedDictionary<int, SeriesNode> Series { get; set; } = new();
+        public SortedDictionary<int, SeriesNode> Children
         {
             get { return Series; }
             set { Series = value; }
         }
-        public char Delimiter { get { return PhextModel.SHELF_BREAK; } }
+        public char Delimiter { get { return PhextConstants.SHELF_BREAK; } }
     };
 
-    public class LibraryNode : IPhextNode<ShelfIndex, ShelfNode>
+    public class LibraryNode : IPhextNode<int, ShelfNode>
     {
         public TreeNode Node { get; set; } = new();
-        public SortedDictionary<ShelfIndex, ShelfNode> Shelf { get; set; } = new();
-        public SortedDictionary<ShelfIndex, ShelfNode> Children
+        public SortedDictionary<int, ShelfNode> Shelf { get; set; } = new();
+        public SortedDictionary<int, ShelfNode> Children
         {
             get { return Shelf; }
             set { Shelf = value; }
         }
-        public char Delimiter { get { return PhextModel.LIBRARY_BREAK; } }
+        public char Delimiter { get { return PhextConstants.LIBRARY_BREAK; } }
     };
 
     public class RootNode
     {
-        public SortedDictionary<LibraryIndex, LibraryNode> Library { get; set; } = new();
+        public SortedDictionary<int, LibraryNode> Library { get; set; } = new();
     };
 
     public class PhextText
     {
-        public Coordinates Coords = new();
+        public Coordinate Coords = new();
+
+        // Editor cursor state within the current scroll. This used to ride
+        // on the old Coordinates class; libphext-cs coordinates are pure
+        // phext addresses, so the cursor lives here with the document.
+        public int Line { get; set; } = 1;
+        public int Column { get; set; } = 1;
         public RootNode Root = new();
         public Dictionary<string, TreeNode> Cache = new();
         public int LeafCount { get; private set; } = 0;
@@ -130,7 +136,7 @@ namespace PhextNotepad
             get
             {
                 string result = "";
-                Coordinates walker = new();
+                Coordinate walker = new();
                 foreach (var lib_key in Root.Library.Keys)
                 {
                     var library = Root.Library[lib_key];
@@ -469,7 +475,7 @@ namespace PhextNotepad
             }
         }
 
-        public void processDelta(Coordinates delta)
+        public void processDelta(Coordinate delta)
         {
             if (delta.Library != 0)
             {
@@ -567,10 +573,15 @@ namespace PhextNotepad
 
         public string EditorSummary(string action = "")
         {
-            return Coords.EditorSummary(action);
+            var result = $"LB: {Coords.Library}  SF: {Coords.Shelf}  SR: {Coords.Series}  /  CN: {Coords.Collection}  VM: {Coords.Volume}  BK: {Coords.Book}  /  CH: {Coords.Chapter}  SN: {Coords.Section}  SC: {Coords.Scroll}  -- Line: {Line}, Column: {Column}";
+            if (action.Length > 0)
+            {
+                result += $" {action}";
+            }
+            return result;
         }
 
-        public void SetLibraryNode(TreeNode libraryNode, Coordinates local)
+        public void SetLibraryNode(TreeNode libraryNode, Coordinate local)
         {
             if (!Root.Library.ContainsKey(local.Library))
             {
@@ -582,7 +593,7 @@ namespace PhextNotepad
             Cache[libraryNode.Name] = libraryNode;
         }
 
-        public void SetShelfNode(TreeNode shelfNode, Coordinates local)
+        public void SetShelfNode(TreeNode shelfNode, Coordinate local)
         {
             if (!Library.Shelf.ContainsKey(local.Shelf))
             {
@@ -594,7 +605,7 @@ namespace PhextNotepad
             Cache[shelfNode.Name] = shelfNode;
         }
 
-        public void SetSeriesNode(TreeNode seriesNode, Coordinates local)
+        public void SetSeriesNode(TreeNode seriesNode, Coordinate local)
         {
             if (!Shelf.Series.ContainsKey(local.Series))
             {
@@ -606,7 +617,7 @@ namespace PhextNotepad
             Cache[seriesNode.Name] = seriesNode;
         }
 
-        public void SetCollectionNode(TreeNode collectionNode, Coordinates local)
+        public void SetCollectionNode(TreeNode collectionNode, Coordinate local)
         {
             if (!Series.Collection.ContainsKey(local.Collection))
             {
@@ -618,7 +629,7 @@ namespace PhextNotepad
             Cache[collectionNode.Name] = collectionNode;
         }
 
-        public void SetVolumeNode(TreeNode volumeNode, Coordinates local)
+        public void SetVolumeNode(TreeNode volumeNode, Coordinate local)
         {
             if (!Collection.Volume.ContainsKey(local.Volume))
             {
@@ -630,7 +641,7 @@ namespace PhextNotepad
             Cache[volumeNode.Name] = volumeNode;
         }
 
-        public void SetBookNode(TreeNode bookNode, Coordinates local)
+        public void SetBookNode(TreeNode bookNode, Coordinate local)
         {
             if (!Volume.Book.ContainsKey(local.Book))
             {
@@ -642,7 +653,7 @@ namespace PhextNotepad
             Cache[bookNode.Name] = bookNode;
         }
 
-        public void SetChapterNode(TreeNode chapterNode, Coordinates local)
+        public void SetChapterNode(TreeNode chapterNode, Coordinate local)
         {
             if (!Book.Chapter.ContainsKey(local.Chapter))
             {
@@ -654,7 +665,7 @@ namespace PhextNotepad
             Cache[chapterNode.Name] = chapterNode;
         }
 
-        public void SetSectionNode(TreeNode sectionNode, Coordinates local)
+        public void SetSectionNode(TreeNode sectionNode, Coordinate local)
         {
             if (!Book.Chapter.ContainsKey(local.Chapter))
             {
@@ -670,9 +681,9 @@ namespace PhextNotepad
             Cache[sectionNode.Name] = sectionNode;
         }
 
-        private TreeNode CreateNamedRootNode(string text, Coordinates local)
+        private TreeNode CreateNamedRootNode(string text, Coordinate local)
         {
-            var name = local.ToString();
+            var name = local.NodeName();
             var node = new TreeNode(text)
             {
                 Name = name
@@ -681,49 +692,49 @@ namespace PhextNotepad
             return node;
         }
 
-        public TreeNode GetSectionTreeRoot(Coordinates local)
+        public TreeNode GetSectionTreeRoot(Coordinate local)
         {
-            return CreateNamedRootNode($"Section {local.Section}", local.GetSectionRoot());
+            return CreateNamedRootNode($"Section {local.Section}", local.SectionRoot());
         }
 
-        public TreeNode GetChapterTreeRoot(Coordinates local)
+        public TreeNode GetChapterTreeRoot(Coordinate local)
         {
-            return CreateNamedRootNode($"Chapter {local.Chapter}", local.GetChapterRoot());
+            return CreateNamedRootNode($"Chapter {local.Chapter}", local.ChapterRoot());
         }
 
-        public TreeNode GetBookTreeRoot(Coordinates local)
+        public TreeNode GetBookTreeRoot(Coordinate local)
         {
-            return CreateNamedRootNode($"Book {local.Book}", local.GetBookRoot());
+            return CreateNamedRootNode($"Book {local.Book}", local.BookRoot());
         }
 
-        public TreeNode GetVolumeTreeRoot(Coordinates local)
+        public TreeNode GetVolumeTreeRoot(Coordinate local)
         {
-            return CreateNamedRootNode($"Volume {local.Volume}", local.GetVolumeRoot());
+            return CreateNamedRootNode($"Volume {local.Volume}", local.VolumeRoot());
         }
 
-        public TreeNode GetCollectionTreeRoot(Coordinates local)
+        public TreeNode GetCollectionTreeRoot(Coordinate local)
         {
-            return CreateNamedRootNode($"Collection {local.Collection}", local.GetCollectionRoot());
+            return CreateNamedRootNode($"Collection {local.Collection}", local.CollectionRoot());
         }
 
-        public TreeNode GetSeriesTreeRoot(Coordinates local)
+        public TreeNode GetSeriesTreeRoot(Coordinate local)
         {
-            return CreateNamedRootNode($"Series {local.Series}", local.GetSeriesRoot());
+            return CreateNamedRootNode($"Series {local.Series}", local.SeriesRoot());
         }
 
-        public TreeNode GetShelfTreeRoot(Coordinates local)
+        public TreeNode GetShelfTreeRoot(Coordinate local)
         {
-            return CreateNamedRootNode($"Shelf {local.Shelf}", local.GetShelfRoot());
+            return CreateNamedRootNode($"Shelf {local.Shelf}", local.ShelfRoot());
         }
 
-        public TreeNode GetLibraryTreeRoot(Coordinates local)
+        public TreeNode GetLibraryTreeRoot(Coordinate local)
         {
-            return CreateNamedRootNode($"Library {local.Library}", local.GetLibraryRoot());
+            return CreateNamedRootNode($"Library {local.Library}", local.LibraryRoot());
         }
 
-        public TreeNode? Find(Coordinates coordinates)
+        public TreeNode? Find(Coordinate coordinates)
         {
-            string test = coordinates.ToString();
+            string test = coordinates.NodeName();
             if (Cache.ContainsKey(test))
             {
                 return Cache[test];
