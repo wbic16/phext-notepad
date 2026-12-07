@@ -1,8 +1,10 @@
-using System.Drawing.Text;
+﻿using System.Drawing.Text;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Policy;
 using System.Windows.Forms;
+using Coordinate = Phext.Coordinate;
+using PhextConstants = Phext.PhextConstants;
 
 namespace PhextNotepad
 {
@@ -23,7 +25,7 @@ namespace PhextNotepad
         // Editor State
         private int _priorLine = 1;
         private int _priorColumn = 1;
-        private Coordinates? _checkout = null;
+        private Coordinate? _checkout = null;
         private PhextConfig _settings = new();
         private Font SCROLL_NODE_FONT = new("Emise", 11);
 
@@ -134,7 +136,7 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
                     TreeNode sectionNode;
                     if (parent.Text.StartsWith("Chapter"))
                     {
-                        var sectionName = _model.Phext.Coords.GetSectionRoot().ToString();
+                        var sectionName = _model.Phext.Coords.SectionRoot().NodeName();
                         sectionNode = parent.Nodes.Add(sectionName, $"Section {_model.Phext.Coords.Section}");
                         _model.Phext.Cache[sectionName] = sectionNode;
                     }
@@ -162,12 +164,12 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
         private void loadScroll()
         {
             textBox.SuspendLayout();
-            _checkout = new Coordinates(_model.Coords);
+            _checkout = new Coordinate(_model.Coords);
             textBox.Text = _model.Phext.getScroll();
             String[] test = textBox.Text.Split("\n");
-            if (test.Count() < _model.Phext.Coords.Line)
+            if (test.Count() < _model.Phext.Line)
             {
-                _model.Phext.Coords.Line = 1;
+                _model.Phext.Line = 1;
                 _priorLine = 1;
                 _priorColumn = 1;
             }
@@ -434,7 +436,7 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
 
         private void textBox_SelectionChanged(object sender, EventArgs e)
         {
-            _model.Phext.Coords.Line = 1;
+            _model.Phext.Line = 1;
             var total = 0;
             var offset = textBox.SelectionStart;
             var index = offset + textBox.SelectionLength - 1;
@@ -448,12 +450,12 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
                 if ((total + delta) <= offset)
                 {
                     total += delta;
-                    ++_model.Phext.Coords.Line;
-                    _model.Phext.Coords.Column = 1;
+                    ++_model.Phext.Line;
+                    _model.Phext.Column = 1;
                 }
                 else
                 {
-                    _model.Phext.Coords.Column = offset - total + 1;
+                    _model.Phext.Column = offset - total + 1;
                     break;
                 }
             }
@@ -489,7 +491,7 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
 
         private void textBox_KeyUp(object sender, KeyEventArgs e)
         {
-            Coordinates delta = new();
+            Coordinate delta = new();
             delta.Library = 0;
             delta.Shelf = 0;
             delta.Series = 0;
@@ -499,8 +501,6 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
             delta.Chapter = 0;
             delta.Section = 0;
             delta.Scroll = 0;
-            delta.Line = 0;
-            delta.Column = 0;
 
             HandleHotkeys(sender, e);
             if (e.Handled)
@@ -663,13 +663,13 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
 
         private void textBox_KeyDown(object sender, KeyEventArgs e)
         {
-            if (_priorLine != _model.Phext.Coords.Line)
+            if (_priorLine != _model.Phext.Line)
             {
-                _priorLine = _model.Phext.Coords.Line;
+                _priorLine = _model.Phext.Line;
             }
-            if (_priorColumn != _model.Phext.Coords.Column)
+            if (_priorColumn != _model.Phext.Column)
             {
-                _priorColumn = _model.Phext.Coords.Column;
+                _priorColumn = _model.Phext.Column;
             }
 
             // Ctrl-V: Paste plain-text only
@@ -681,86 +681,50 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
             }
         }
 
-        private Coordinates GetPhextCoordinate()
+        private bool TryGetPhextCoordinate(out Coordinate result)
         {
-            var parts = phextCoordinate.Text.Replace('.', '/').Split('/');
-            if (parts.Length != 9)
+            return EditorCoordinates.TryParseAddress(phextCoordinate.Text, out result);
+        }
+
+        private Coordinate GetPhextCoordinate()
+        {
+            if (TryGetPhextCoordinate(out var result))
             {
-                return _model.Phext.Coords;
+                return result;
             }
-
-            var result = new Coordinates(true);
-            if (short.TryParse(parts[0], out short p0))
-                result.Library = p0;
-            else
-                result.Intermediate = true;
-            if (short.TryParse(parts[1], out short p1))
-                result.Shelf = p1;
-            else
-                result.Intermediate = true;
-            if (short.TryParse(parts[2], out short p2))
-                result.Series = p2;
-            else
-                result.Intermediate = true;
-            if (short.TryParse(parts[3], out short p3))
-                result.Collection = p3;
-            else
-                result.Intermediate = true;
-            if (short.TryParse(parts[4], out short p4))
-                result.Volume = p4;
-            else
-                result.Intermediate = true;
-            if (short.TryParse(parts[5], out short p5))
-                result.Book = p5;
-            else
-                result.Intermediate = true;
-            if (short.TryParse(parts[6], out short p6))
-                result.Chapter = p6;
-            else
-                result.Intermediate = true;
-            if (short.TryParse(parts[7], out short p7))
-                result.Section = p7;
-            else
-                result.Intermediate = true;
-            if (short.TryParse(parts[8], out short p8))
-                result.Scroll = p8;
-            else
-                result.Intermediate = true;
-
-            return result;
+            return _model.Phext.Coords;
         }
 
         private void jumpButton_Click(object sender, EventArgs e)
         {
             collectScroll();
 
-            var next = GetPhextCoordinate();
-            if (!next.Intermediate)
+            if (TryGetPhextCoordinate(out var next))
             {
                 _model.Phext.Coords = next;
                 loadScroll();
             }
         }
 
-        private TreeNode? getTreeNode(Coordinates coordinates)
+        private TreeNode? getTreeNode(Coordinate coordinates)
         {
             return _model.Find(coordinates);
         }
 
-        private TreeNode? getParentTreeNode(Coordinates coords)
+        private TreeNode? getParentTreeNode(Coordinate coords)
         {
             if (coords.Chapter == 0 || coords.Section == 0)
             {
                 return null;
             }
 
-            var section = _model.Find(coords.GetSectionRoot());
+            var section = _model.Find(coords.SectionRoot());
             if (section != null)
             {
                 return section;
             }
 
-            return _model.Find(coords.GetChapterRoot());
+            return _model.Find(coords.ChapterRoot());
         }
 
         // pre: the UI always shows the selected node...
@@ -770,8 +734,7 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
             {
                 return;
             }
-            var test = new Coordinates(coordinates);
-            if (!test.IsValid())
+            if (!EditorCoordinates.TryParseAddress(coordinates, out var test) || !test.IsAddressable())
             {
                 return;
             }
@@ -816,18 +779,17 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
             }
             if (storeFirst)
             {
-                _checkout = new Coordinates(_model.Coords);
+                _checkout = new Coordinate(_model.Coords);
                 collectScroll();
             }
-            var test = new Coordinates(coordinates);
-            if (!test.IsValid())
+            if (!EditorCoordinates.TryParseAddress(coordinates, out var test) || !test.IsAddressable())
             {
                 return;
             }
             _model.Coords = test.Clamp();
             phextCoordinate.Text = _model.Coords.ToString();
             loadScroll();
-            _checkout = new Coordinates(_model.Coords);
+            _checkout = new Coordinate(_model.Coords);
         }
 
         private void SyncEditorState()
@@ -944,21 +906,21 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
             }
 
             int primary = -1;
-            if (breakType == PhextModel.LIBRARY_BREAK ||
-                breakType == PhextModel.SHELF_BREAK ||
-                breakType == PhextModel.SERIES_BREAK)
+            if (breakType == PhextConstants.LIBRARY_BREAK ||
+                breakType == PhextConstants.SHELF_BREAK ||
+                breakType == PhextConstants.SERIES_BREAK)
             {
                 primary = 0;
             }
-            if (breakType == PhextModel.COLLECTION_BREAK ||
-                breakType == PhextModel.VOLUME_BREAK ||
-                breakType == PhextModel.BOOK_BREAK)
+            if (breakType == PhextConstants.COLLECTION_BREAK ||
+                breakType == PhextConstants.VOLUME_BREAK ||
+                breakType == PhextConstants.BOOK_BREAK)
             {
                 primary = 1;
             }
-            if (breakType == PhextModel.CHAPTER_BREAK ||
-                breakType == PhextModel.SECTION_BREAK ||
-                breakType == PhextModel.SCROLL_BREAK)
+            if (breakType == PhextConstants.CHAPTER_BREAK ||
+                breakType == PhextConstants.SECTION_BREAK ||
+                breakType == PhextConstants.SCROLL_BREAK)
             {
                 primary = 2;
             }
@@ -975,21 +937,21 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
             }
 
             int subindex = -1;
-            if (breakType == PhextModel.LIBRARY_BREAK ||
-                breakType == PhextModel.COLLECTION_BREAK ||
-                breakType == PhextModel.CHAPTER_BREAK)
+            if (breakType == PhextConstants.LIBRARY_BREAK ||
+                breakType == PhextConstants.COLLECTION_BREAK ||
+                breakType == PhextConstants.CHAPTER_BREAK)
             {
                 subindex = 0;
             }
-            if (breakType == PhextModel.SHELF_BREAK ||
-                breakType == PhextModel.VOLUME_BREAK ||
-                breakType == PhextModel.SECTION_BREAK)
+            if (breakType == PhextConstants.SHELF_BREAK ||
+                breakType == PhextConstants.VOLUME_BREAK ||
+                breakType == PhextConstants.SECTION_BREAK)
             {
                 subindex = 1;
             }
-            if (breakType == PhextModel.SERIES_BREAK ||
-                breakType == PhextModel.BOOK_BREAK ||
-                breakType == PhextModel.SCROLL_BREAK)
+            if (breakType == PhextConstants.SERIES_BREAK ||
+                breakType == PhextConstants.BOOK_BREAK ||
+                breakType == PhextConstants.SCROLL_BREAK)
             {
                 subindex = 2;
             }
@@ -1003,35 +965,35 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
 
         private string RebuildCoordinate(char breakType, short value)
         {
-            Coordinates parts = GetPhextCoordinate();
+            Coordinate parts = GetPhextCoordinate();
 
             switch (breakType)
             {
-                case PhextModel.LIBRARY_BREAK:
+                case PhextConstants.LIBRARY_BREAK:
                     parts.Library = value;
                     break;
-                case PhextModel.SHELF_BREAK:
+                case PhextConstants.SHELF_BREAK:
                     parts.Shelf = value;
                     break;
-                case PhextModel.SERIES_BREAK:
+                case PhextConstants.SERIES_BREAK:
                     parts.Series = value;
                     break;
-                case PhextModel.COLLECTION_BREAK:
+                case PhextConstants.COLLECTION_BREAK:
                     parts.Collection = value;
                     break;
-                case PhextModel.VOLUME_BREAK:
+                case PhextConstants.VOLUME_BREAK:
                     parts.Volume = value;
                     break;
-                case PhextModel.BOOK_BREAK:
+                case PhextConstants.BOOK_BREAK:
                     parts.Book = value;
                     break;
-                case PhextModel.CHAPTER_BREAK:
+                case PhextConstants.CHAPTER_BREAK:
                     parts.Chapter = value;
                     break;
-                case PhextModel.SECTION_BREAK:
+                case PhextConstants.SECTION_BREAK:
                     parts.Section = value;
                     break;
-                case PhextModel.SCROLL_BREAK:
+                case PhextConstants.SCROLL_BREAK:
                     parts.Scroll = value;
                     break;
             }
@@ -1255,8 +1217,7 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
         private void phextCoordinate_TextChanged(object sender, EventArgs e)
         {
             var prior = _model.Phext.Coords;
-            var test = GetPhextCoordinate();
-            if (!test.Intermediate && prior.ToString() != test.ToString())
+            if (TryGetPhextCoordinate(out var test) && prior.ToString() != test.ToString())
             {
                 jumpButton_Click(sender, e);
             }
