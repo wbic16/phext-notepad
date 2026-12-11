@@ -325,6 +325,45 @@ if ($signed) {
     Remove-Item -Path "Cert:\CurrentUser\My\$thumbprint" -Force -ErrorAction SilentlyContinue
 }
 
+# Azure Artifact Signing (Will, 2026-12-11: "Azure Artifact Signing is good with me").
+# Runs when the workflow has logged in to Azure (OIDC) and set the three ARTIFACT_SIGNING_*
+# values. Sign CLI signs the whole ClickOnce package in order when given the deployment
+# manifest: pnd.exe and its DLLs, the application manifest, then pnd.application. setup.exe
+# is signed separately (Authenticode). Without the values, the publish stays unsigned.
+$asEndpoint = $env:ARTIFACT_SIGNING_ENDPOINT
+$asAccount = $env:ARTIFACT_SIGNING_ACCOUNT
+$asProfile = $env:ARTIFACT_SIGNING_PROFILE
+if (-not $signed -and $asEndpoint -and $asAccount -and $asProfile) {
+    $deployManifest = Get-ChildItem -Path $publishDir -Filter "*.application" | Select-Object -First 1
+    if (-not $deployManifest) {
+        Write-BuildError "Artifact Signing: no .application deployment manifest to sign."
+    }
+    $signArgs = @(
+        "code", "artifact-signing",
+        "--artifact-signing-endpoint", $asEndpoint,
+        "--artifact-signing-account", $asAccount,
+        "--artifact-signing-certificate-profile", $asProfile,
+        "--azure-credential-type", "azure-cli",
+        "--description", "Phext Notepad",
+        "--description-url", $resolvedInstallUrl,
+        "--timestamp-url", "http://timestamp.acs.microsoft.com",
+        "--verbosity", "information"
+    )
+    Write-Host "Artifact Signing: signing the ClickOnce package via $($deployManifest.Name)"
+    & sign @signArgs $deployManifest.FullName
+    if ($LASTEXITCODE -ne 0) { Write-BuildError "Artifact Signing failed on $($deployManifest.Name) (exit $LASTEXITCODE)." }
+    Write-Host "Artifact Signing: signing setup.exe"
+    & sign @signArgs (Join-Path $publishDir "setup.exe")
+    if ($LASTEXITCODE -ne 0) { Write-BuildError "Artifact Signing failed on setup.exe (exit $LASTEXITCODE)." }
+    $sig = Get-AuthenticodeSignature (Join-Path $publishDir "setup.exe")
+    if ($sig.Status -ne "Valid") {
+        Write-BuildError "setup.exe signature is $($sig.Status): $($sig.StatusMessage)"
+    }
+    Write-Host "Artifact Signing: setup.exe signed by $($sig.SignerCertificate.Subject)"
+    $signed = $true
+    Write-GitHubOutput -Name "signed" -Value "true"
+}
+
 $siteFiles = @(
     @{ Source = "install\index.html"; Dest = "index.html" },
     @{ Source = "install\INSTALL.txt"; Dest = "INSTALL.txt" },

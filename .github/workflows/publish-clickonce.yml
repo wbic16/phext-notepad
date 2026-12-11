@@ -35,6 +35,9 @@ jobs:
   publish:
     name: Build installer
     runs-on: windows-latest
+    # A fixed environment gives Azure one stable OIDC subject to trust
+    # (repo:wbic16/phext-notepad:environment:signing), whatever the tag is.
+    environment: signing
     outputs:
       install_url: ${{ steps.publish.outputs.install_url }}
       version: ${{ steps.publish.outputs.version }}
@@ -47,6 +50,23 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
+      # Azure Artifact Signing: runs only once the repository variables below exist
+      # (Settings > Secrets and variables > Actions > Variables). See docs/publishing.md.
+      - name: Log in to Azure for Artifact Signing
+        if: ${{ vars.AZURE_CLIENT_ID != '' }}
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Install Sign CLI
+        if: ${{ vars.AZURE_CLIENT_ID != '' }}
+        shell: pwsh
+        run: |
+          dotnet tool install --global sign --prerelease
+          sign --version
+
       # publish-clickonce.ps1 calls Visual Studio MSBuild.exe.
       # dotnet msbuild fails with MSB4803 and never writes setup.exe.
       - name: Publish ClickOnce
@@ -58,6 +78,9 @@ jobs:
           CLICKONCE_INSTALL_URL: ${{ vars.CLICKONCE_INSTALL_URL }}
           CLICKONCE_PFX_BASE64: ${{ secrets.CLICKONCE_PFX_BASE64 }}
           CLICKONCE_PFX_PASSWORD: ${{ secrets.CLICKONCE_PFX_PASSWORD }}
+          ARTIFACT_SIGNING_ENDPOINT: ${{ vars.AZURE_CLIENT_ID != '' && vars.ARTIFACT_SIGNING_ENDPOINT || '' }}
+          ARTIFACT_SIGNING_ACCOUNT: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
+          ARTIFACT_SIGNING_PROFILE: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
         run: >
           ./publish-clickonce.ps1
           -Version "${{ inputs.version }}"

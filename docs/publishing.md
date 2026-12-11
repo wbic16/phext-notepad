@@ -128,3 +128,28 @@ The v0.4.4 tag's first run failed this way: https://github.com/wbic16/phext-note
 `pwsh ./publish-clickonce.ps1 -ResolveOnly -Version 0.4.5 -Revision 3` prints the version and URL and does not build.
 
 A full publish has to be on Windows, using Visual Studio's MSBuild. `dotnet build` works on Linux. `dotnet msbuild -t:Publish` does not produce `setup.exe`.
+
+## Signing with Azure Artifact Signing
+
+Will chose Azure Artifact Signing on 2026-12-11. The workflow signs the whole ClickOnce package (the deployment manifest `pnd.application`, the application manifest, `pnd.exe` and its DLLs) and `setup.exe`, using Microsoft's Sign CLI (`dotnet tool install --global sign`). Microsoft holds the key, and GitHub logs in to Azure with OIDC, so no key or password is stored in GitHub. Until the variables below exist, the signing steps are skipped and the publish stays unsigned, exactly as before.
+
+One-time setup in Azure (portal.azure.com):
+
+1. **Create an Artifact Signing account** (search "Artifact Signing"). Choose the Basic plan and a region, and note the account name and its **endpoint** URL (for example `https://eus.codesigning.azure.net/` for East US). Billing starts when the account is created.
+2. **Complete identity validation** (Public Trust) in the account, for yourself or your organization. Microsoft checks the identity; this can take a few days.
+3. **Create a certificate profile** (type Public Trust) once validation passes, and note its name. The name on the identity is what Windows shows as the publisher.
+4. **Register an app** in Microsoft Entra ID (App registrations > New registration, e.g. `phext-notepad-signing`). Under Certificates & secrets > **Federated credentials**, add one for **GitHub Actions**: organization `wbic16`, repository `phext-notepad`, entity type **Environment**, environment `signing`.
+5. **Grant it signing rights:** on the Artifact Signing account (Access control (IAM) > Add role assignment), give that app the role **Artifact Signing Certificate Profile Signer**.
+
+One-time setup in GitHub (repository Settings > Secrets and variables > Actions > **Variables**). These are identifiers, not secrets:
+
+| Variable | Value |
+|---|---|
+| `AZURE_CLIENT_ID` | the app registration's Application (client) ID |
+| `AZURE_TENANT_ID` | your Directory (tenant) ID |
+| `AZURE_SUBSCRIPTION_ID` | the subscription that holds the Artifact Signing account |
+| `ARTIFACT_SIGNING_ENDPOINT` | the account endpoint URL from step 1 |
+| `ARTIFACT_SIGNING_ACCOUNT` | the account name |
+| `ARTIFACT_SIGNING_PROFILE` | the certificate profile name |
+
+The `signing` environment is created automatically the first time the workflow runs. The next tag then publishes signed: the build log prints the signer of `setup.exe`, and `VERSION.txt` on the install page says `signed=True`. SmartScreen may still warn on the first signed releases while the new certificate builds reputation, but the ClickOnce "unknown publisher" prompt goes away.
