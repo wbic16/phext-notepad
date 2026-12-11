@@ -72,7 +72,100 @@ namespace PhextNotepad
             return Phext.HierarchicalChecksum;
         }
 
+        // ---- Time hops -------------------------------------------------------------
+        // A file may be a chain of phexts (libphext multiverse): members separated by
+        // CHAIN_BREAK (0x02), a chain optionally closed by CHAIN_CLOSE (0x03). Each member
+        // is a time hop. The editor shows one hop at a time: its tree, scrolls and counts
+        // are that hop's. Hops the user never edits are written back byte-for-byte.
+        public List<Phext.Chain> Chains = new();
+        public int CurrentHop = 1;
+        private string _hopBaseline = string.Empty;
+
+        public int HopCount => Chains.Sum(c => c.Members.Count);
+
+        /// <summary>True when the file is a chain: more than one hop, or a closed chain.</summary>
+        public bool IsChain => HopCount > 1 || Chains.Any(c => c.Closed);
+
+        /// <summary>The address shown in the coordinate box: "$N:coord" for a chain, plain otherwise.</summary>
+        public string Address(Coordinate? coord = null)
+        {
+            var c = (coord ?? Coords).ToString();
+            return IsChain ? $"${CurrentHop}:{c}" : c;
+        }
+
+        private (Phext.Chain Chain, int Index) HopRef(int hop)
+        {
+            var n = hop;
+            foreach (var chain in Chains)
+            {
+                if (n <= chain.Members.Count)
+                {
+                    return (chain, n - 1);
+                }
+                n -= chain.Members.Count;
+            }
+            throw new ArgumentOutOfRangeException(nameof(hop));
+        }
+
+        private string HopText(int hop)
+        {
+            var (chain, i) = HopRef(hop);
+            return chain.Members[i];
+        }
+
+        /// <summary>Writes the open hop's edits back into its chain member, if it changed.</summary>
+        public void StashCurrentHop()
+        {
+            if (Chains.Count == 0)
+            {
+                return;
+            }
+            var text = SerializeCurrentHop();
+            if (text != _hopBaseline)
+            {
+                var (chain, i) = HopRef(CurrentHop);
+                chain.Members[i] = text;
+                _hopBaseline = text;
+            }
+        }
+
+        /// <summary>Closes the open hop (keeping its edits) and opens hop <paramref name="hop"/>.</summary>
+        public bool SwitchHop(int hop, bool showCoordinates, TreeView? treeView = null)
+        {
+            if (hop < 1 || hop > HopCount || hop == CurrentHop)
+            {
+                return false;
+            }
+            StashCurrentHop();
+            CurrentHop = hop;
+            Phext = new();
+            treeView?.Nodes.Clear();
+            var member = HopText(hop);
+            _hopBaseline = PhextEngine.Implode(PhextEngine.Explode(member));
+            LoadHop(member, showCoordinates, treeView, false);
+            return true;
+        }
+
         public void Load(string data, bool showCoordinates, TreeView? treeView = null, bool resetPhext = true)
+        {
+            if (!resetPhext)
+            {
+                // A sync merges scrolls into the hop that is open.
+                LoadHop(data, showCoordinates, treeView, false);
+                return;
+            }
+            Chains = PhextEngine.ParseChains(data);
+            if (Chains.Count == 0)
+            {
+                Chains = new List<Phext.Chain> { new Phext.Chain(new List<string> { data }, false) };
+            }
+            CurrentHop = 1;
+            var member = HopText(1);
+            _hopBaseline = PhextEngine.Implode(PhextEngine.Explode(member));
+            LoadHop(member, showCoordinates, treeView, true);
+        }
+
+        private void LoadHop(string data, bool showCoordinates, TreeView? treeView, bool resetPhext)
         {
             // The phext itself is parsed by libphext-cs. Explode yields
             // exactly the scrolls that exist - a scroll exists iff it
@@ -224,6 +317,16 @@ namespace PhextNotepad
         }
 
         public string Serialize()
+        {
+            if (!IsChain)
+            {
+                return SerializeCurrentHop();
+            }
+            StashCurrentHop();
+            return PhextEngine.SerializeChains(Chains);
+        }
+
+        private string SerializeCurrentHop()
         {
             // The tree is flattened back into a coordinate map and
             // libphext-cs implodes it: the library owns the break
