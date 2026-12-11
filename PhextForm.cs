@@ -506,7 +506,12 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
 
         private void AddHopTabs()
         {
-            hopTabs.Height = hopTabs.ItemSize.Height + 4;
+            // ItemSize is not measured until the control has a handle, so size the
+            // strip from the real tab rectangle once it exists (and on DPI/font change).
+            SizeHopTabs();
+            hopTabs.HandleCreated += (_, _) => SizeHopTabs();
+            hopTabs.FontChanged += (_, _) => SizeHopTabs();
+            hopTabs.DpiChangedAfterParent += (_, _) => SizeHopTabs();
             hopTabs.SelectedIndexChanged += (_, _) =>
             {
                 if (_hopTabsUpdating || hopTabs.SelectedIndex < 0) { return; }
@@ -518,6 +523,23 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
             // Docking runs from the highest child index down: place the tabs just
             // behind the fill-docked split so they dock above it, below the menu.
             parent.Controls.SetChildIndex(hopTabs, parent.Controls.GetChildIndex(editorSplit) + 1);
+        }
+
+        private void SizeHopTabs()
+        {
+            var height = hopTabs.Font.Height + 12;
+            if (hopTabs.IsHandleCreated && hopTabs.TabPages.Count > 0)
+            {
+                var tab = hopTabs.GetTabRect(0);
+                if (tab.Height > 0)
+                {
+                    height = tab.Bottom + 3;
+                }
+            }
+            if (hopTabs.Height != height)
+            {
+                hopTabs.Height = height;
+            }
         }
 
         /// <summary>Rebuilds the hop tabs after a load, and selects the open hop.</summary>
@@ -536,6 +558,7 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
                     }
                 }
                 hopTabs.Visible = _model.IsChain;
+                SizeHopTabs();
                 if (_model.CurrentHop >= 1 && _model.CurrentHop <= hopTabs.TabPages.Count)
                 {
                     hopTabs.SelectedIndex = _model.CurrentHop - 1;
