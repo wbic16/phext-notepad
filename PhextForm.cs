@@ -483,7 +483,7 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
             loadScroll();
             _checkout = new Coordinate(_model.Coords);
             RefreshHopTabs();
-            UpdateUI($"Hop {_model.CurrentHop} of {_model.HopCount}");
+            UpdateUI();
         }
 
         private void StepHop(int delta)
