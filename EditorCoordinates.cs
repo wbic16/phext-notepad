@@ -21,6 +21,33 @@ namespace PhextNotepad
         /// the gate the address bar and node-name jumps used to apply
         /// through the old Coordinates.Load / Intermediate flag.
         /// </summary>
+        /// <summary>
+        /// Parses a hop address: "$N:" followed by a coordinate names a scroll in
+        /// time hop N (the Nth phext of a chain, 1-based). Without the prefix, hop is 0,
+        /// meaning "the hop already open". Mirrors libphext's "$N:coord" universe addressing.
+        /// </summary>
+        public static bool TryParseHopAddress(string? text, out int hop, out Coordinate coord)
+        {
+            hop = 0;
+            coord = new Coordinate();
+            if (string.IsNullOrEmpty(text))
+            {
+                return false;
+            }
+            var t = text.Trim();
+            if (t.StartsWith('$'))
+            {
+                var colon = t.IndexOf(':');
+                if (colon < 2 || !int.TryParse(t[1..colon], out hop) || hop < 1)
+                {
+                    hop = 0;
+                    return false;
+                }
+                t = t[(colon + 1)..];
+            }
+            return TryParseAddress(t, out coord);
+        }
+
         public static bool TryParseAddress(string? text, out Coordinate coord)
         {
             coord = new Coordinate();

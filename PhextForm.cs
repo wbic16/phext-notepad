@@ -32,6 +32,8 @@ namespace PhextNotepad
         public PhextForm(string[] args)
         {
             InitializeComponent();
+            AddHopMenuItems();
+            AddHopTabs();
 
             try
             {
@@ -360,6 +362,7 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
                 treeView.Nodes.Clear();
             }
             _model.Load(data, _settings.ShowCoordinates, treeView, resetPhext);
+            RefreshHopTabs();
             if (_model.PendingScrolls.Count() > 0 && _syncing)
             {
                 var list = _model.PendingScrolls.ToList();
@@ -393,7 +396,7 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
         {
             _settings.Filename = "";
             _model.Phext.Coords.Reset();
-            _settings.Coords = _model.Phext.Coords.ToString();
+            _settings.Coords = _model.Address();
             LoadData("", true);
         }
 
@@ -422,7 +425,7 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
             var serialized = _model.Serialize();
             File.WriteAllText(_settings.Filename, serialized);
 
-            _settings.Coords = _model.Phext.Coords.ToString();
+            _settings.Coords = _model.Address();
             if (!_settings.Filename.EndsWith("PhextNotepad\\Phext.ini"))
             {
                 _settings.Save();
@@ -462,13 +465,122 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
             UpdateUI();
         }
 
+        // ---- Time hops ---------------------------------------------------------------
+        private void SwitchHopView(int hop)
+        {
+            if (!_model.IsChain || hop == _model.CurrentHop || hop < 1 || hop > _model.HopCount)
+            {
+                return;
+            }
+            treeView.SuspendLayout();
+            treeView.BeginUpdate();
+            _model.SwitchHop(hop, _settings.ShowCoordinates, treeView);
+            treeView.ExpandAll();
+            treeView.EndUpdate();
+            treeView.ResumeLayout();
+            _checkout = null;
+            _model.Coords.Reset();
+            loadScroll();
+            _checkout = new Coordinate(_model.Coords);
+            RefreshHopTabs();
+            UpdateUI($"Hop {_model.CurrentHop} of {_model.HopCount}");
+        }
+
+        private void StepHop(int delta)
+        {
+            if (!_model.IsChain) { return; }
+            collectScroll();
+            var target = Math.Clamp(_model.CurrentHop + delta, 1, _model.HopCount);
+            SwitchHopView(target);
+        }
+
+        // One tab per time hop, above the editor: click a tab to shift the aperture.
+        private readonly TabControl hopTabs = new()
+        {
+            Dock = DockStyle.Top,
+            Visible = false,
+            TabStop = false,
+            Name = "hopTabs",
+        };
+        private bool _hopTabsUpdating = false;
+
+        private void AddHopTabs()
+        {
+            hopTabs.Height = hopTabs.ItemSize.Height + 4;
+            hopTabs.SelectedIndexChanged += (_, _) =>
+            {
+                if (_hopTabsUpdating || hopTabs.SelectedIndex < 0) { return; }
+                collectScroll();
+                SwitchHopView(hopTabs.SelectedIndex + 1);
+            };
+            var parent = editorSplit.Parent ?? this;
+            parent.Controls.Add(hopTabs);
+            // Docking runs from the highest child index down: place the tabs just
+            // behind the fill-docked split so they dock above it, below the menu.
+            parent.Controls.SetChildIndex(hopTabs, parent.Controls.GetChildIndex(editorSplit) + 1);
+        }
+
+        /// <summary>Rebuilds the hop tabs after a load, and selects the open hop.</summary>
+        private void RefreshHopTabs()
+        {
+            _hopTabsUpdating = true;
+            try
+            {
+                hopTabs.SuspendLayout();
+                if (hopTabs.TabPages.Count != _model.HopCount)
+                {
+                    hopTabs.TabPages.Clear();
+                    for (int hop = 1; hop <= _model.HopCount; ++hop)
+                    {
+                        hopTabs.TabPages.Add($"hop{hop}", $"${hop}");
+                    }
+                }
+                hopTabs.Visible = _model.IsChain;
+                if (_model.CurrentHop >= 1 && _model.CurrentHop <= hopTabs.TabPages.Count)
+                {
+                    hopTabs.SelectedIndex = _model.CurrentHop - 1;
+                }
+                hopTabs.ResumeLayout();
+            }
+            finally
+            {
+                _hopTabsUpdating = false;
+            }
+        }
+
+        private void AddHopMenuItems()
+        {
+            var next = new ToolStripMenuItem("Next &Hop", null, (_, _) => StepHop(1))
+            {
+                ShortcutKeys = Keys.Control | Keys.Shift | Keys.PageDown
+            };
+            var prev = new ToolStripMenuItem("Pre&vious Hop", null, (_, _) => StepHop(-1))
+            {
+                ShortcutKeys = Keys.Control | Keys.Shift | Keys.PageUp
+            };
+            viewToolStripMenuItem.DropDownItems.Add(new ToolStripSeparator());
+            viewToolStripMenuItem.DropDownItems.Add(prev);
+            viewToolStripMenuItem.DropDownItems.Add(next);
+        }
+
+        /// <summary>SQ addresses a single phext. On a chain, say which hop is meant before talking to it.</summary>
+        private bool ConfirmRemoteOnChain()
+        {
+            if (!_model.IsChain) { return true; }
+            var answer = MessageBox.Show(
+                $"This file is a chain of {_model.HopCount} time hops, and SQ addresses a single phext. " +
+                $"Only hop {_model.CurrentHop} at {_model.Coords} will be used. Continue?",
+                "Time hops", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            return answer == DialogResult.Yes;
+        }
+
         private void UpdateUI(string action = "")
         {
-            phextCoordinate.Text = _model.Phext.Coords.ToString();
+            phextCoordinate.Text = _model.Address();
 
             textBox.Enabled = _checkout != null;
 
-            status.Text = _model.Phext.EditorSummary(action);
+            status.Text = (_model.IsChain ? $"Hop {_model.CurrentHop} of {_model.HopCount} / " : "") + _model.Phext.EditorSummary(action);
             wordCountLabel.Text = $"Bytes: {_model.ByteCount}, Words (Total): {FormatNumber(_model.WordCount)}, Words (Page): {FormatNumber(_model.ScrollWordCount)}";
         }
 
@@ -683,7 +795,7 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
 
         private bool TryGetPhextCoordinate(out Coordinate result)
         {
-            return EditorCoordinates.TryParseAddress(phextCoordinate.Text, out result);
+            return EditorCoordinates.TryParseHopAddress(phextCoordinate.Text, out _, out result);
         }
 
         private Coordinate GetPhextCoordinate()
@@ -699,6 +811,10 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
         {
             collectScroll();
 
+            if (EditorCoordinates.TryParseHopAddress(phextCoordinate.Text, out var hop, out _) && hop > 0)
+            {
+                SwitchHopView(hop);
+            }
             if (TryGetPhextCoordinate(out var next))
             {
                 _model.Phext.Coords = next;
@@ -782,12 +898,16 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
                 _checkout = new Coordinate(_model.Coords);
                 collectScroll();
             }
-            if (!EditorCoordinates.TryParseAddress(coordinates, out var test) || !test.IsAddressable())
+            if (!EditorCoordinates.TryParseHopAddress(coordinates, out var hop, out var test) || !test.IsAddressable())
             {
                 return;
             }
+            if (hop > 0)
+            {
+                SwitchHopView(hop);
+            }
             _model.Coords = test.Clamp();
-            phextCoordinate.Text = _model.Coords.ToString();
+            phextCoordinate.Text = _model.Address();
             loadScroll();
             _checkout = new Coordinate(_model.Coords);
         }
@@ -795,7 +915,7 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
         private void SyncEditorState()
         {
             SaveCurrentFile(false, false);
-            _settings.Coords = _model.Phext.Coords.ToString();
+            _settings.Coords = _model.Address();
             _settings.ZoomFactor = textBox.ZoomFactor;
             _settings.WordWrap = textBox.WordWrap;
             if (!editorSplit.Panel1Collapsed)
@@ -998,7 +1118,7 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
                     break;
             }
 
-            return parts.ToString();
+            return _model.Address(parts);
         }
 
         private void BumpCoordinate(char breakType, short amount)
@@ -1298,7 +1418,8 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
         {
             try
             {
-                var coordinate = phextCoordinate.Text;
+                if (!ConfirmRemoteOnChain()) { return; }
+                var coordinate = _model.Coords.ToString();
                 var url = composeRemoteUrl("select", coordinate);
                 if (url != null && url.Length > 0)
                 {
@@ -1322,7 +1443,8 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
             try
             {
                 UpdateUI("Pushing...");
-                var coordinate = phextCoordinate.Text;
+                if (!ConfirmRemoteOnChain()) { return; }
+                var coordinate = _model.Coords.ToString();
                 var worked = await pushScroll(coordinate, textBox.Text);
                 if (worked)
                 {
@@ -1360,7 +1482,8 @@ Contact me (Will Bickford) at x.com/wbic16 for more info!
             try
             {
                 var hash = computePhextHierarchicalChecksum();
-                var coordinate = phextCoordinate.Text;
+                if (!ConfirmRemoteOnChain()) { return; }
+                var coordinate = _model.Coords.ToString();
                 var url = composeRemoteUrl("delta", coordinate);
                 if (url != null && url.Length > 0)
                 {
